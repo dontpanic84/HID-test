@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HID Binding Test</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #1a1a1a; color: #e0e0e0; font-size: 13px;
+  display: flex; flex-direction: column; height: 100vh;
+}
+
+/* ── Top bar ── */
+.topbar {
+  display: flex; align-items: center; gap: 0;
+  background: #111; border-bottom: 1px solid #2a2a2a;
+  padding: 0 16px; flex-shrink: 0;
+}
+.topbar-tab {
+  padding: 12px 18px; cursor: pointer; font-size: 13px;
+  color: #666; border-bottom: 2px solid transparent;
+  transition: color .15s, border-color .15s;
+}
+.topbar-tab.active { color: #e0e0e0; border-bottom-color: #4caf50; }
+.topbar-tab:hover:not(.active) { color: #aaa; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #444; flex-shrink: 0; }
+.status-dot.active { background: #4caf50; }
+.status-dot.error { background: #e53935; }
+#status-text { font-size: 12px; color: #666; }
+
+/* ── Layout ── */
+.page { display: none; flex: 1; overflow-y: auto; padding: 20px; }
+.page.active { display: block; }
+
+/* ── Device picker ── */
+.device-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+button {
+  background: #2a2a2a; color: #ccc; border: 1px solid #444;
+  border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 12px;
+}
+button:hover { background: #333; }
+button.primary { background: #1a3a1a; border-color: #2a6a2a; color: #4caf50; }
+button.primary:hover { background: #1e481e; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+#device-list { border: 1px solid #2a2a2a; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+.vendor-group { border-bottom: 1px solid #222; }
+.vendor-group:last-child { border-bottom: none; }
+.vendor-header { padding: 6px 12px; background: #1e1e1e; color: #666; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; }
+.device-row {
+  padding: 8px 12px 8px 18px; border-top: 1px solid #1e1e1e; cursor: pointer;
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+}
+.device-row:hover { background: #222; }
+.device-row.selected { background: #1a2a1a; }
+.iface-name { font-size: 12px; color: #c8d8f0; }
+.iface-path { font-size: 10px; color: #444; font-family: monospace; display: block; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.badge { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-family: monospace; white-space: nowrap; }
+.badge-joy  { background: #2a1e00; color: #c8900a; border: 1px solid #4a3800; }
+.badge-other{ background: #1e1e2a; color: #6a6aaa; border: 1px solid #2a2a4a; }
+.badge-ids  { background: #111; color: #555; border: 1px solid #2a2a2a; }
+
+/* ── Raw data tab ── */
+h2 { font-size: 13px; font-weight: 500; color: #888; margin-bottom: 8px; }
+#raw-bytes {
+  font-family: monospace; font-size: 12px; color: #7ec8e3;
+  background: #111; border: 1px solid #222; border-radius: 6px;
+  padding: 10px 12px; min-height: 34px; margin-bottom: 14px; word-break: break-all;
+}
+#axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px,1fr)); gap: 8px; margin-bottom: 12px; }
+.axis-box { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 6px; padding: 7px; text-align: center; }
+.axis-box.changed { border-color: #3a5a3a; background: #1a241a; }
+.axis-label { color: #666; font-size: 10px; margin-bottom: 3px; }
+.axis-value { font-size: 14px; font-weight: 500; color: #c8d8f0; font-family: monospace; }
+.axis-bar-bg { margin-top: 4px; height: 3px; background: #2a2a2a; border-radius: 2px; overflow: hidden; }
+.axis-bar { height: 100%; background: #3a6a3a; border-radius: 2px; transition: width .05s; }
+#packet-count { font-size: 11px; color: #555; }
+
+/* ── Bindings tab ── */
+.bind-section { margin-bottom: 20px; }
+.bind-section-title { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+
+.bind-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.bind-row.single { grid-template-columns: 1fr; }
+.bind-row.double { grid-template-columns: 1fr 1fr; }
+
+.bind-col-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+
+.bind-slot {
+  border-radius: 8px; padding: 11px 12px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; transition: all .12s; min-height: 44px;
+  border: 1.5px dashed #2a2a2a; background: #161616; color: #444;
+  font-size: 12px; user-select: none;
+}
+.bind-slot:hover:not(.listening) { border-color: #444; color: #777; }
+.bind-slot.listening {
+  border: 1.5px solid #6a5000;
+  background: #1a1400;
+  color: #b89020;
+  animation: pulseborder 1s ease-in-out infinite;
+}
+@keyframes pulseborder { 0%,100%{border-color:#6a5000} 50%{border-color:#c8a020} }
+.bind-slot.bound {
+  border: 1.5px solid #1e3a1e; background: #121e12; color: #c8d8c8; cursor: pointer;
+}
+.bind-slot.merged {
+  border: 1.5px solid #1e3a1e; background: #121e12; color: #c8d8c8;
+  opacity: 0.5; cursor: default;
+}
+
+.input-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 5px; padding: 2px 8px; font-size: 11px; font-family: monospace; font-weight: 500;
+}
+.input-badge.axis    { background: #1a2a3a; border: 1px solid #2a4060; color: #7ab0d8; }
+.input-badge.trigger { background: #2a1a3a; border: 1px solid #402a60; color: #aa7ad8; }
+.input-badge.button  { background: #2a2a1a; border: 1px solid #504020; color: #c8b060; }
+
+.type-tag {
+  font-size: 10px; padding: 1px 6px; border-radius: 10px;
+}
+.type-tag.bipolar  { background: #1a2a3a; color: #5a90c8; }
+.type-tag.unipolar { background: #2a1a3a; color: #9a5ac8; }
+.type-tag.button   { background: #2a2a1a; color: #b89020; }
+.type-tag.listen   { background: #3a2800; color: #b89020; }
+
+.clear-btn { font-size: 11px; color: #444; cursor: pointer; padding: 2px 4px; border-radius: 3px; flex-shrink: 0; }
+.clear-btn:hover { color: #c05040; }
+
+.zoom-merged-note {
+  font-size: 11px; color: #4a7a4a; background: #0e1e0e;
+  border: 1px solid #1e3a1e; border-radius: 6px; padding: 6px 10px; margin-top: 6px;
+}
+
+.camera-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+.cam-slot {
+  border-radius: 7px; padding: 8px 6px; cursor: pointer;
+  border: 1.5px dashed #2a2a2a; background: #161616;
+  text-align: center; transition: all .12s; min-height: 52px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.cam-slot:hover:not(.listening) { border-color: #444; }
+.cam-slot.listening { border: 1.5px solid #6a5000; background: #1a1400; animation: pulseborder 1s ease-in-out infinite; }
+.cam-slot.bound { border: 1.5px solid #1e3a1e; background: #121e12; }
+.cam-num { font-size: 11px; color: #555; }
+.cam-slot.bound .cam-num { color: #3a6a3a; }
+
+.readout-box {
+  background: #111; border: 1px solid #222; border-radius: 8px;
+  padding: 10px 14px; display: flex; gap: 20px; flex-wrap: wrap;
+  margin-top: 4px;
+}
+.readout-item { display: flex; flex-direction: column; gap: 2px; }
+.readout-label { font-size: 10px; color: #555; }
+.readout-value { font-size: 14px; font-weight: 500; font-family: monospace; color: #7aad7a; }
+
+.rev-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.rev-label { font-size: 11px; color: #666; }
+.tog { width: 28px; height: 16px; background: #2a2a2a; border-radius: 8px; position: relative; cursor: pointer; flex-shrink: 0; transition: background .15s; }
+.tog.on { background: #2a5a2a; }
+.tog::after { content:''; position: absolute; width: 12px; height: 12px; background: #666; border-radius: 50%; top: 2px; left: 2px; transition: transform .15s, background .15s; }
+.tog.on::after { transform: translateX(12px); background: #4caf50; }
+
+.save-bar { display: flex; gap: 10px; margin-top: 20px; }
+.save-bar button { flex: 1; padding: 10px; border-radius: 8px; font-size: 13px; }
+.btn-cancel { border-color: #7a2020; color: #c05040; background: transparent; }
+.btn-cancel:hover { background: #1a0e0e; }
+.btn-save { border-color: #2a6a2a; color: #4caf50; background: transparent; }
+.btn-save:hover { background: #0e1a0e; }
+
+.mode-btn {
+  flex: 1; min-width: 140px;
+  border-radius: 8px; padding: 10px 14px; cursor: pointer;
+  border: 1.5px solid #2a2a2a; background: #161616;
+  transition: all .12s;
+}
+.mode-btn:hover { border-color: #444; }
+.mode-btn.active { border-color: #2a6a2a; background: #121e12; }
+.mode-name { font-size: 13px; font-weight: 500; color: #ccc; margin-bottom: 2px; }
+.mode-btn.active .mode-name { color: #4caf50; }
+.mode-desc { font-size: 11px; color: #555; }
+.mode-btn.active .mode-desc { color: #3a6a3a; }
+.hint-box {
+  border: 1px solid #1e3a1e; border-radius: 7px; padding: 8px 12px;
+  font-size: 12px; color: #4a7a4a; line-height: 1.6; margin-bottom: 16px;
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-tab active" onclick="switchTab('raw')">Raw data</div>
+  <div class="topbar-tab" onclick="switchTab('bind')">Bindings</div>
+  <div class="topbar-right">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">No device connected</span>
+  </div>
+</div>
+
+<!-- ═══════════════ RAW DATA TAB ═══════════════ -->
+<div class="page active" id="tab-raw">
+  <div class="device-bar">
+    <button class="primary" onclick="listDevices()">Scan devices</button>
+    <button id="btn-open" onclick="openSelected()" disabled>Connect</button>
+    <button id="btn-close" onclick="closeDevice()" disabled>Disconnect</button>
+  </div>
+  <div id="device-list"><div style="padding:10px 14px;color:#444">Click "Scan devices" to start</div></div>
+
+  <h2>Raw bytes</h2>
+  <div id="raw-bytes">–</div>
+  <h2>Byte values</h2>
+  <div id="axes"></div>
+  <div id="packet-count">Packets received: 0</div>
+</div>
+
+<!-- ═══════════════ BINDINGS TAB ═══════════════ -->
+<div class="page" id="tab-bind">
+
+  <div class="device-bar">
+    <button class="primary" onclick="listDevices()">Scan devices</button>
+    <button id="btn-open2" onclick="openSelected()" disabled>Connect</button>
+    <button id="btn-close2" onclick="closeDevice()" disabled>Disconnect</button>
+  </div>
+  <div id="device-list2"><div style="padding:10px 14px;color:#444">Click "Scan devices" to start</div></div>
+
+  <div style="margin-bottom:12px">
+    <div class="bind-section-title">Controller mode</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="mode-btn active" id="mode-standard" onclick="setMode('standard')">
+        <div class="mode-name">Standard</div>
+        <div class="mode-desc">Gamepad, Xbox, PS, Stadia</div>
+      </div>
+      <div class="mode-btn" id="mode-industrial" onclick="setMode('industrial')">
+        <div class="mode-name">Industrial / Apem</div>
+        <div class="mode-desc">PTZ joysticks, bit-clear buttons</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint-box" id="hint-box">Click a slot, then move an axis or press a button on your controller to bind it.</div>
+
+  <!-- Movement -->
+  <div class="bind-section">
+    <div class="bind-section-title">Movement</div>
+    <div class="bind-row">
+      <div>
+        <div class="bind-col-label">Pan / Tilt</div>
+        <div class="bind-slot" id="slot-pantilt" onclick="startLearn('pantilt')">
+          <span style="color:#333">click to bind</span>
+        </div>
+        <div class="rev-row">
+          <div class="tog" id="rev-pan" onclick="this.classList.toggle('on')"></div>
+          <span class="rev-label">Reverse pan</span>
+          <div class="tog" id="rev-tilt" onclick="this.classList.toggle('on')" style="margin-left:10px"></div>
+          <span class="rev-label">Reverse tilt</span>
+        </div>
+      </div>
+      <div>
+        <div class="bind-col-label">Zoom in</div>
+        <div class="bind-slot" id="slot-zoomin" onclick="startLearn('zoomin')">
+          <span style="color:#333">click to bind</span>
+        </div>
+      </div>
+      <div>
+        <div class="bind-col-label">Zoom out</div>
+        <div class="bind-slot" id="slot-zoomout" onclick="startLearn('zoomout')">
+          <span style="color:#333">click to bind</span>
+        </div>
+      </div>
+    </div>
+    <div id="zoom-merged-note" style="display:none" class="zoom-merged-note">
+      Same axis used for both zoom directions — zoom out is auto-filled as the inverse direction.
+    </div>
+    <div class="rev-row" style="margin-top:8px">
+      <div class="tog" id="rev-zoom" onclick="this.classList.toggle('on')"></div>
+      <span class="rev-label">Reverse zoom</span>
+    </div>
+  </div>
+
+  <!-- Camera select -->
+  <div class="bind-section">
+    <div class="bind-section-title">Camera select</div>
+    <div class="camera-grid" id="camera-grid"></div>
+  </div>
+
+  <!-- Live readout -->
+  <div class="bind-section">
+    <div class="bind-section-title">Live readout</div>
+    <div class="readout-box">
+      <div class="readout-item"><div class="readout-label">Pan</div><div class="readout-value" id="ro-pan">0.00</div></div>
+      <div class="readout-item"><div class="readout-label">Tilt</div><div class="readout-value" id="ro-tilt">0.00</div></div>
+      <div class="readout-item"><div class="readout-label">Zoom</div><div class="readout-value" id="ro-zoom">0.00</div></div>
+      <div class="readout-item"><div class="readout-label">Camera</div><div class="readout-value" id="ro-cam">–</div></div>
+    </div>
+  </div>
+
+  <div class="save-bar">
+    <button class="btn-cancel" onclick="clearAllBindings()">Clear all</button>
+    <button class="btn-save" onclick="saveBindings()">Save bindings</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════
+let selectedDevice = null;
+let packetCount = 0;
+let currentTab = 'raw';
+
+// Controller mode — affects axis/button classification
+// 'standard': buttons SET bits, axes rest near 128 or 0 (most gamepads)
+// 'industrial': buttons CLEAR bits, axes rest near 0 with large swing (Apem RS etc)
+let controllerMode = 'standard';
+
+function setMode(mode) {
+  controllerMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('mode-' + mode).classList.add('active');
+
+  // Clear bindings when switching mode — they were detected under different assumptions
+  clearAllBindings();
+
+  const hints = {
+    standard: 'Click a slot, then move an axis or press a button on your controller to bind it.',
+    industrial: 'Industrial mode: axes rest near 0 with large range, buttons clear bits. Bind pan/tilt first, then zoom, then camera buttons.'
+  };
+  document.getElementById('hint-box').textContent = hints[mode];
+}
+
+// Learn mode
+let learningSlot = null;
+let learnCountInterval = null;   // countdown interval
+let learnStopTimeout = null;     // 8-second give-up timeout
+let baselineSnapshot = null;
+
+// Bindings store
+const bindings = {
+  pantilt:  null,   // { axisIndexPan, axisIndexTilt, type:'bipolar' }
+  zoomin:   null,   // { axisIndex, type:'bipolar'|'unipolar'|'button', buttonIndex? }
+  zoomout:  null,
+  cameras:  {}      // { 1: { type:'button', buttonIndex }, ... }
+};
+
+// Axis rest values and stability tracking
+let axisRestValues = [];
+let latestRaw = [];
+let previousRaw = [];  // packet before latestRaw, for bit-flip detection
+let byteStability = [];    // tracks min/max of each byte at rest
+let stableBytes = new Set(); // bytes that are fully stable at rest
+let stableBits = [];         // per-byte: bitmask of bits safe for button binding
+let bitFlipCount = [];       // counts how many times each bit has flipped during sampling
+
+// ═══════════════════════════════════════════════════════
+// Tabs
+// ═══════════════════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.topbar-tab').forEach((el, i) => {
+    el.classList.toggle('active', ['raw','bind'][i] === tab);
+  });
+  document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════
+// Device list (shared between tabs)
+// ═══════════════════════════════════════════════════════
+function isLikelyJoystick(d) { return d.usagePage === 1 && (d.usage === 4 || d.usage === 5); }
+function usageLabel(d) {
+  const pages = {1:'Generic Desktop',2:'Simulation',12:'Consumer'};
+  const usages = {1:'Pointer',2:'Mouse',4:'Joystick',5:'Gamepad',6:'Keyboard'};
+  return `${pages[d.usagePage]||'Page '+d.usagePage} / ${usages[d.usage]||'Usage '+d.usage}`;
+}
+
+async function listDevices() {
+  const placeholder = '<div style="padding:10px 14px;color:#555">Scanning...</div>';
+  document.getElementById('device-list').innerHTML = placeholder;
+  document.getElementById('device-list2').innerHTML = placeholder;
+
+  const devices = await window.hid.listDevices();
+  const groups = {};
+  devices.forEach(d => {
+    const key = `${d.vendorId}-${d.productId}`;
+    if (!groups[key]) groups[key] = { name: d.product || d.manufacturer || 'Unknown', items: [] };
+    groups[key].items.push(d);
+  });
+
+  const html = Object.values(groups).map(g => `
+    <div class="vendor-group">
+      <div class="vendor-header">${g.name}${g.items.length > 1 ? ' — ' + g.items.length + ' interfaces' : ''}</div>
+      ${g.items.map((d, i) => {
+        const joy = isLikelyJoystick(d);
+        return `<div class="device-row" data-path="${d.path}" data-vid="${d.vendorId}" data-pid="${d.productId}" onclick="selectDevice(this, ${d.vendorId}, ${d.productId}, '${d.path}', '${d.product||'Device'}')">
+          <span class="iface-name">Interface ${i}<span class="iface-path">${d.path||'–'}</span></span>
+          <span class="badge badge-ids">VID:${d.vendorId.toString(16).padStart(4,'0')} PID:${d.productId.toString(16).padStart(4,'0')}</span>
+          <span class="badge ${joy?'badge-joy':'badge-other'}">${usageLabel(d)}</span>
+        </div>`;
+      }).join('')}
+    </div>`).join('');
+
+  document.getElementById('device-list').innerHTML = html || '<div style="padding:10px 14px;color:#444">No devices found</div>';
+  document.getElementById('device-list2').innerHTML = document.getElementById('device-list').innerHTML;
+
+  // Re-attach click handlers (innerHTML clobbers them)
+  ['device-list','device-list2'].forEach(listId => {
+    document.getElementById(listId).querySelectorAll('.device-row').forEach(row => {
+      row.onclick = () => selectDevice(
+        row,
+        parseInt(row.dataset.vid),
+        parseInt(row.dataset.pid),
+        row.dataset.path,
+        row.querySelector('.iface-name').childNodes[0].textContent
+      );
+    });
+  });
+}
+
+function selectDevice(row, vid, pid, path, name) {
+  document.querySelectorAll('.device-row').forEach(r => r.classList.remove('selected'));
+  document.querySelectorAll(`[data-path="${path}"]`).forEach(r => r.classList.add('selected'));
+  selectedDevice = { vendorId: vid, productId: pid, path, name };
+  document.getElementById('btn-open').disabled = false;
+  document.getElementById('btn-open2').disabled = false;
+}
+
+async function openSelected() {
+  if (!selectedDevice) return;
+  const result = await window.hid.openDevice(selectedDevice.vendorId, selectedDevice.productId, selectedDevice.path);
+  if (result.success) {
+    setStatus('active', selectedDevice.name || 'Connected');
+    ['btn-open','btn-open2'].forEach(id => document.getElementById(id).disabled = true);
+    ['btn-close','btn-close2'].forEach(id => document.getElementById(id).disabled = false);
+    packetCount = 0;
+    axisRestValues = [];
+  } else {
+    setStatus('error', 'Error: ' + result.error);
+  }
+}
+
+async function closeDevice() {
+  cancelLearn();
+  await window.hid.closeDevice();
+  setStatus('', 'No device connected');
+  ['btn-open','btn-open2'].forEach(id => document.getElementById(id).disabled = !selectedDevice);
+  ['btn-close','btn-close2'].forEach(id => document.getElementById(id).disabled = true);
+  document.getElementById('raw-bytes').textContent = '–';
+  document.getElementById('axes').innerHTML = '';
+  packetCount = 0;
+}
+
+function setStatus(state, text) {
+  document.getElementById('status-dot').className = 'status-dot' + (state ? ' ' + state : '');
+  document.getElementById('status-text').textContent = text;
+}
+
+// ═══════════════════════════════════════════════════════
+// Camera grid setup
+// ═══════════════════════════════════════════════════════
+function buildCameraGrid() {
+  const grid = document.getElementById('camera-grid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= 9; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'cam-slot';
+    slot.id = 'cam-slot-' + i;
+    slot.onclick = () => startLearn('cam' + i);
+    slot.innerHTML = `<div class="cam-num">${i}</div><span style="color:#2a2a2a;font-size:11px">—</span>`;
+    grid.appendChild(slot);
+  }
+}
+buildCameraGrid();
+
+// ═══════════════════════════════════════════════════════
+// Learn mode
+// ═══════════════════════════════════════════════════════
+function startLearn(slotId) {
+  if (slotId === 'zoomout' && bindings.zoomin && bindings.zoomin.bipolar) return;
+
+  cancelLearn();
+
+  const el = getSlotEl(slotId);
+  if (!el) return;
+  el.className = el.className.includes('cam-slot') ? 'cam-slot listening' : 'bind-slot listening';
+
+  let countdown = 3;
+  el.innerHTML = `<span>Starting in ${countdown}...</span><span class="type-tag listen">wait</span>`;
+
+  learnCountInterval = setInterval(() => {
+    countdown--;
+    if (countdown > 0) {
+      el.innerHTML = `<span>Starting in ${countdown}...</span><span class="type-tag listen">wait</span>`;
+    } else {
+      // Countdown done — NOW start listening
+      clearInterval(learnCountInterval);
+      learnCountInterval = null;
+
+      learningSlot = slotId;
+      baselineSnapshot = [...latestRaw];
+      sustainCounts = {};  // reset sustain counters for fresh listen
+      peakSustain = {};
+
+      console.log('=== BASELINE at listen start ===', baselineSnapshot.join(', '));
+
+      el.innerHTML = '<span>Move axis or press button...</span><span class="type-tag listen">listening</span>';
+
+      // Give up after 8 seconds
+      learnStopTimeout = setTimeout(() => {
+        cancelLearn();
+        renderSlot(slotId);
+      }, 8000);
+    }
+  }, 1000);
+}
+
+function cancelLearn() {
+  if (learnCountInterval) { clearInterval(learnCountInterval); learnCountInterval = null; }
+  if (learnStopTimeout)   { clearTimeout(learnStopTimeout);   learnStopTimeout = null; }
+  learningSlot = null;
+  baselineSnapshot = null;
+}
+
+function getSlotEl(slotId) {
+  if (slotId.startsWith('cam')) return document.getElementById('cam-slot-' + slotId.replace('cam',''));
+  return document.getElementById('slot-' + slotId);
+}
+
+// ═══════════════════════════════════════════════════════
+// Input detection
+// ═══════════════════════════════════════════════════════
+const AXIS_THRESHOLD = 30;
+const REQUIRED_AXIS_PACKETS = 8;   // axis must sustain for ~400ms
+const REQUIRED_BTN_PACKETS  = 1;   // buttons fire on first packet — Stadia sends single-packet presses
+const BTN_BIT_THRESHOLD = 1;       // minimum bit-level change to count as button
+
+let sustainCounts = {};
+
+function processLearnData(raw) {
+  if (!learningSlot || !baselineSnapshot || !baselineSnapshot.length) return;
+
+  // Track sustain separately for axes (needs large delta) and buttons (any bit change)
+  for (let i = 0; i < raw.length; i++) {
+    const baseline = baselineSnapshot[i] !== undefined ? baselineSnapshot[i] : 0;
+    const delta = Math.abs(raw[i] - baseline);
+    const bitsChanged = (raw[i] ^ baseline) !== 0;
+
+    // Axis sustain: only count when delta is large enough to be intentional
+    // Button sustain: any bit change counts, but only for stable bytes
+    const isStable = stableBytes.size === 0 || stableBytes.has(i);
+    const countsForAxis = delta >= AXIS_THRESHOLD;
+    const countsForButton = isStable && bitsChanged && delta > 0;
+
+    if (countsForAxis || countsForButton) {
+      sustainCounts[i] = (sustainCounts[i] || 0) + 1;
+      peakSustain[i] = Math.max(peakSustain[i] || 0, sustainCounts[i]);
+    } else {
+      sustainCounts[i] = 0;
+      // Don't reset peakSustain — it decays slowly so brief releases don't lose detection
+      if (peakSustain[i]) peakSustain[i] = Math.max(0, (peakSustain[i] || 0) - 0.5);
+    }
+  }
+
+
+  // Log any byte that changed from baseline — helps diagnose button detection
+  if (learningSlot.startsWith('cam') && packetCount % 10 === 0) {
+    const anyChanged = Object.entries(sustainCounts)
+      .filter(([,c]) => c > 0)
+      .map(([i, c]) => {
+        const base = baselineSnapshot[parseInt(i)] || 0;
+        const cur = raw[parseInt(i)];
+        const safe = stableBits[parseInt(i)] !== undefined ? stableBits[parseInt(i)] : 0xFF;
+        return `B${i}:${cur}(Δ${cur-base},safe=${safe.toString(2).padStart(8,'0')},n=${c})`;
+      });
+    if (anyChanged.length) console.log('Active bytes:', anyChanged.join(' '), `| sampling done: ${packetCount >= 60}`);
+  }
+
+  // Check for buttons — only on bytes that were STABLE at rest (not axis noise)
+  if (learningSlot.startsWith('cam')) {
+    let btnIndex = -1;
+    let btnCount = 0;
+    for (const [idx, count] of Object.entries(sustainCounts)) {
+      const i = parseInt(idx);
+
+      const baseline = baselineSnapshot[i] || 0;
+      const byteVal = raw[i];
+      const changedBitsMask = byteVal ^ baseline;
+
+      if (changedBitsMask === 0) continue;
+
+      const safeBits = stableBits[i] !== undefined ? stableBits[i] : 0xFF;
+      const changedBitsAreSafe = (changedBitsMask & safeBits) === changedBitsMask;
+
+      console.log(`B${i}: changed=${changedBitsMask.toString(2).padStart(8,'0')} safe=${safeBits.toString(2).padStart(8,'0')} ok=${changedBitsAreSafe} count=${count}`);
+
+      if (!changedBitsAreSafe) continue;
+
+      const delta = Math.abs(byteVal - baseline);
+      const peak = peakSustain[i] || 0;
+      if (peak >= REQUIRED_BTN_PACKETS && delta > 0 && peak > btnCount) {
+        btnCount = peak;
+        btnIndex = i;
+      }
+    }
+    if (btnIndex !== -1) {
+      const byteVal = raw[btnIndex];
+      const restVal = baselineSnapshot[btnIndex] || 0;
+      const changedBits = byteVal ^ restVal;
+      console.log(`Button detected: Byte ${btnIndex} changed from ${restVal} to ${byteVal} (XOR: ${changedBits.toString(2).padStart(8,'0')})`);
+      applyBinding(learningSlot, btnIndex, 'button', byteVal);
+      cancelLearn();
+      return;
+    }
+  }
+
+  // Build set of byte indices already used by other bindings
+  // so zoom doesn't accidentally pick up pan/tilt bytes
+  const usedAxisBytes = new Set();
+  if (bindings.pantilt) {
+    // Exclude ALL bytes associated with pan/tilt movement
+    if (bindings.pantilt.allAxes) {
+      bindings.pantilt.allAxes.forEach(i => usedAxisBytes.add(i));
+    } else if (bindings.pantilt.axisIndex !== undefined) {
+      usedAxisBytes.add(bindings.pantilt.axisIndex);
+    }
+  }
+  if (learningSlot !== 'zoomin' && bindings.zoomin && bindings.zoomin.axisIndex !== undefined) {
+    usedAxisBytes.add(bindings.zoomin.axisIndex);
+  }
+  if (learningSlot !== 'zoomout' && bindings.zoomout && bindings.zoomout.axisIndex !== undefined) {
+    usedAxisBytes.add(bindings.zoomout.axisIndex);
+  }
+
+  // Pick the byte with the largest delta that:
+  // 1. Has sustained long enough
+  // 2. Is NOT already used by another binding
+  // 3. Has the biggest actual movement delta (not just sustain count)
+  let bestIndex = -1;
+  let bestDelta = 0;
+  for (const [idx, count] of Object.entries(sustainCounts)) {
+    const i = parseInt(idx);
+    if (usedAxisBytes.has(i)) continue;  // skip already-bound axes
+
+    const baseline = baselineSnapshot[i] !== undefined ? baselineSnapshot[i] : 0;
+    const delta = Math.abs(raw[i] - baseline);
+
+    if (delta >= AXIS_THRESHOLD && count >= REQUIRED_AXIS_PACKETS && delta > bestDelta) {
+      bestDelta = delta;
+      bestIndex = i;
+    }
+  }
+
+  if (bestIndex === -1) {
+    console.log(`Zoom: no axis found yet. sustainCounts:`, JSON.stringify(sustainCounts), `usedBytes: [${[...usedAxisBytes]}]`);
+    return;
+  }
+
+  const byteVal = raw[bestIndex];
+  const restVal = baselineSnapshot[bestIndex] !== undefined ? baselineSnapshot[bestIndex] : 0;
+  console.log(`Axis accepted: Byte ${bestIndex} delta=${bestDelta} (rest ${restVal} -> ${byteVal}), slot=${learningSlot}`);
+
+  const isZoomSlot = learningSlot === 'zoomin' || learningSlot === 'zoomout';
+  // A byte is an axis if: stableBits says no bits are safe (0x00) = large range
+  const isAxisByte = stableBits.length > 0 && stableBits[bestIndex] === 0x00;
+  let inputType;
+  if (controllerMode === 'industrial') {
+    // Industrial: all axes are unipolar (rest ~0, swing to 255)
+    // except pan/tilt which are bipolar on some devices
+    inputType = restVal > 50 && restVal < 210 ? 'bipolar' : 'unipolar';
+  } else if (restVal > 50 && restVal < 210) {
+    inputType = 'bipolar';
+  } else if (isZoomSlot || isAxisByte) {
+    inputType = 'unipolar';
+  } else if (restVal <= 10 && byteVal > 50) {
+    inputType = byteVal < 240 ? 'unipolar' : 'button';
+  } else {
+    inputType = 'button';
+  }
+
+  applyBinding(learningSlot, bestIndex, inputType, byteVal);
+  cancelLearn();
+}
+
+function applyBinding(slotId, byteIndex, inputType, currentVal) {
+  if (slotId === 'pantilt') {
+    // Store the two most-changed noisy bytes as pan and tilt axes
+    // so both get excluded when binding zoom later
+    const noisyChanged = Object.entries(sustainCounts)
+      .map(([idx, count]) => {
+        const i = parseInt(idx);
+        const baseline = baselineSnapshot[i] !== undefined ? baselineSnapshot[i] : 0;
+        const delta = Math.abs(latestRaw[i] - baseline);
+        return { i, count, delta };
+      })
+      .filter(e => e.delta >= AXIS_THRESHOLD)
+      .sort((a, b) => b.delta - a.delta)
+      .slice(0, 3)  // grab top 3 changed bytes — all pan/tilt related
+      .map(e => e.i);
+    bindings.pantilt = { axisIndex: byteIndex, allAxes: noisyChanged, type: inputType };
+    console.log('Pan/tilt bytes detected:', noisyChanged);
+
+  } else if (slotId === 'zoomin') {
+    bindings.zoomin = { axisIndex: byteIndex, type: inputType, bipolar: inputType === 'bipolar' };
+
+    // Auto-populate zoom out for both bipolar and unipolar axes —
+    // a twist grip is unipolar but still drives both directions on the same byte
+    if (inputType === 'bipolar') {
+      bindings.zoomout = { axisIndex: byteIndex, type: 'bipolar', bipolar: true, autoFilled: true };
+      renderSlot('zoomout');
+      document.getElementById('zoom-merged-note').style.display = 'block';
+    } else if (inputType === 'unipolar') {
+      // Same axis, inverted — zoom out is the negative direction of the same byte
+      bindings.zoomout = { axisIndex: byteIndex, type: 'unipolar', bipolar: false, autoFilled: true, inverted: true };
+      renderSlot('zoomout');
+      document.getElementById('zoom-merged-note').style.display = 'block';
+    } else {
+      document.getElementById('zoom-merged-note').style.display = 'none';
+    }
+
+  } else if (slotId === 'zoomout') {
+    bindings.zoomout = { axisIndex: byteIndex, type: inputType };
+    // Check if same as zoom in
+    if (bindings.zoomin && bindings.zoomin.axisIndex === byteIndex) {
+      bindings.zoomin.bipolar = true;
+      bindings.zoomout.bipolar = true;
+      bindings.zoomout.autoFilled = true;
+      document.getElementById('zoom-merged-note').style.display = 'block';
+      renderSlot('zoomin');
+    }
+
+  } else if (slotId.startsWith('cam')) {
+    const num = parseInt(slotId.replace('cam',''));
+    // Store which bits changed so we can identify this specific button
+    // even when multiple buttons are packed into one byte
+    // restVal = what this byte looks like when NO button is pressed
+    // bitmask = which bits are different when button IS pressed
+    // We use the baseline snapshot taken just before listening started
+    const restVal = baselineSnapshot[byteIndex] !== undefined ? baselineSnapshot[byteIndex] : 0;
+    const bitmask = currentVal ^ restVal;
+    // bitsCleared = button works by pulling bits LOW (like Apem)
+    // True when the changed bits were all HIGH at rest and are now LOW
+    // 250->249: rest=11111010, pressed=11111001, XOR=00000011
+    // restVal & bitmask = 00000010 which != bitmask (00000011) so old logic failed
+    // Correct check: did the byte go DOWN overall when pressed?
+    // Industrial mode: Apem always clears bits when pressed
+    // Standard mode: detect from value direction
+    const bitsCleared = controllerMode === 'industrial' ? true : currentVal < restVal;
+    console.log(`Storing camera ${num}: byte=${byteIndex}, rest=${restVal} (${restVal.toString(2).padStart(8,'0')}), pressed=${currentVal} (${currentVal.toString(2).padStart(8,'0')}), bitmask=${bitmask.toString(2).padStart(8,'0')}, bitsCleared=${bitsCleared}`);
+    bindings.cameras[num] = { byteIndex, type: inputType, bitmask, restVal, bitsCleared };
+  }
+
+  renderSlot(slotId);
+}
+
+// ═══════════════════════════════════════════════════════
+// Render slots
+// ═══════════════════════════════════════════════════════
+function renderSlot(slotId) {
+  const el = getSlotEl(slotId);
+  if (!el) return;
+
+  const isCam = slotId.startsWith('cam');
+  const num = isCam ? parseInt(slotId.replace('cam','')) : null;
+  const binding = isCam ? bindings.cameras[num] : bindings[slotId];
+
+  if (!binding) {
+    // Unbound
+    if (isCam) {
+      el.className = 'cam-slot';
+      el.innerHTML = `<div class="cam-num">${num}</div><span style="color:#2a2a2a;font-size:11px">—</span>`;
+    } else {
+      el.className = 'bind-slot';
+      el.innerHTML = '<span style="color:#333">click to bind</span>';
+    }
+    return;
+  }
+
+  const { axisIndex, byteIndex, type, autoFilled, bitmask } = binding;
+  const idx = axisIndex !== undefined ? axisIndex : byteIndex;
+
+  // For bit-packed buttons, derive a human button number from the bitmask
+  // bitmask 1=btn1, 2=btn2, 4=btn3, 8=btn4, 16=btn5, 32=btn6
+  function bitmaskToButtonNum(mask) {
+    if (!mask) return null;
+    const bit = Math.log2(mask);
+    return Number.isInteger(bit) ? bit + 1 : null;
+  }
+  const btnNum = type === 'button' ? bitmaskToButtonNum(bitmask) : null;
+  const label = type === 'button'
+    ? (btnNum !== null ? `BTN ${btnNum}` : `BTN ${idx}`)
+    : `AXIS ${idx}`;
+  const badgeClass = type === 'button' ? 'button' : (type === 'bipolar' ? 'axis' : 'trigger');
+  const typeLabel = autoFilled ? 'bipolar ↔' : type;
+
+  if (isCam) {
+    el.className = 'cam-slot bound';
+    el.innerHTML = `<div class="cam-num">${num}</div><span class="input-badge ${badgeClass}" style="font-size:10px;padding:1px 6px">${label}</span>`;
+    return;
+  }
+
+  const isAutoZoomOut = slotId === 'zoomout' && autoFilled;
+  el.className = isAutoZoomOut ? 'bind-slot merged' : 'bind-slot bound';
+  el.innerHTML = `
+    <span class="input-badge ${badgeClass}">${label}</span>
+    <span class="type-tag ${type}">${typeLabel}</span>
+    ${!autoFilled ? `<span class="clear-btn" onclick="event.stopPropagation();clearSlot('${slotId}')">✕</span>` : ''}
+  `;
+}
+
+function clearSlot(slotId) {
+  if (slotId === 'zoomin') {
+    bindings.zoomin = null;
+    bindings.zoomout = null;
+    document.getElementById('zoom-merged-note').style.display = 'none';
+    renderSlot('zoomout');
+  } else if (slotId === 'zoomout') {
+    bindings.zoomout = null;
+    document.getElementById('zoom-merged-note').style.display = 'none';
+  } else {
+    bindings[slotId] = null;
+  }
+  renderSlot(slotId);
+}
+
+function clearAllBindings() {
+  Object.keys(bindings).forEach(k => bindings[k] = k === 'cameras' ? {} : null);
+  document.getElementById('zoom-merged-note').style.display = 'none';
+  ['pantilt','zoomin','zoomout'].forEach(renderSlot);
+  for (let i = 1; i <= 9; i++) renderSlot('cam' + i);
+}
+
+function saveBindings() {
+  console.log('Bindings:', JSON.stringify(bindings, null, 2));
+  alert('Bindings logged to console (DevTools).\n\nIn the real app these would be saved to cameras.json.');
+}
+
+// ═══════════════════════════════════════════════════════
+// Live readout from bindings
+// ═══════════════════════════════════════════════════════
+function updateReadout(raw) {
+  // Pan/Tilt
+  if (bindings.pantilt) {
+    const idx = bindings.pantilt.axisIndex;
+    const val = ((raw[idx] || 128) - 128) / 128;
+    document.getElementById('ro-pan').textContent = val.toFixed(2);
+    document.getElementById('ro-tilt').textContent = val.toFixed(2); // simplified — same axis in demo
+  }
+
+  // Zoom
+  if (bindings.zoomin) {
+    const idx = bindings.zoomin.axisIndex;
+    const raw_val = raw[idx] || 0;
+    let zoom;
+    if (bindings.zoomin.bipolar) {
+      zoom = ((raw_val - 128) / 128);
+    } else {
+      zoom = raw_val / 255;
+      if (bindings.zoomout && bindings.zoomout.axisIndex !== idx) {
+        const outVal = raw[bindings.zoomout.axisIndex] || 0;
+        zoom = (raw_val / 255) - (outVal / 255);
+      }
+    }
+    document.getElementById('ro-zoom').textContent = zoom.toFixed(2);
+  }
+
+  // Camera buttons
+  // Only update if a button is CLEARLY held — byte must differ from rest
+  // by at least the full bitmask value, not just a stray bit from axis noise
+  let activeCamera = null;
+  for (let i = 1; i <= 9; i++) {
+    const b = bindings.cameras[i];
+    if (!b) continue;
+    const currentByte = raw[b.byteIndex] || 0;
+    if (!b.bitmask) continue;
+    const currentByte2 = raw[b.byteIndex] || 0;
+    let bitsActive;
+    if (b.bitsCleared) {
+      // Apem-style: button pulls byte DOWN — active when byte is below rest
+      bitsActive = currentByte2 < b.restVal;
+    } else {
+      // Normal: button pushes byte UP — active when expected bits are set
+      bitsActive = (currentByte2 & b.bitmask) === b.bitmask;
+    }
+    if (bitsActive) {
+      activeCamera = i;
+      break;
+    }
+  }
+  if (activeCamera !== null) {
+    document.getElementById('ro-cam').textContent = activeCamera;
+  } else if (!Object.values(bindings.cameras).some(b => {
+    if (!b || !b.bitmask) return false;
+    const cur = raw[b.byteIndex] || 0;
+    return b.bitsCleared
+      ? cur < b.restVal
+      : (cur & b.bitmask) === b.bitmask;
+  })) {
+    document.getElementById('ro-cam').textContent = '–';
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// HID data handler
+// ═══════════════════════════════════════════════════════
+window.hid.onData((data) => {
+  const raw = data.raw;
+  packetCount++;
+  previousRaw = latestRaw.slice();
+  latestRaw = raw;
+
+  // Sample resting values during first 30 packets before any learning
+  if (axisRestValues.length === 0) {
+    axisRestValues = [...raw];
+    byteStability = raw.map(() => ({ min: 255, max: 0 }));
+    stableBits = raw.map(() => 0xFF);
+    // Track flip count per bit — bits that flip repeatedly are axis noise
+    // bits that flip 0-1 times are probably just device init, still safe
+    bitFlipCount = raw.map(() => new Array(8).fill(0));
+  } else if (packetCount < 60 && !learningSlot) {
+    for (let i = 0; i < raw.length; i++) {
+      axisRestValues[i] = Math.round((axisRestValues[i] * 0.9) + (raw[i] * 0.1));
+      byteStability[i].min = Math.min(byteStability[i].min, raw[i]);
+      byteStability[i].max = Math.max(byteStability[i].max, raw[i]);
+      if (packetCount > 1 && previousRaw.length > 0) {
+        const flippedBits = raw[i] ^ previousRaw[i];
+        // Count flips per bit
+        for (let bit = 0; bit < 8; bit++) {
+          if (flippedBits & (1 << bit)) {
+            bitFlipCount[i][bit]++;
+          }
+        }
+      }
+    }
+  } else if (packetCount === 60) {
+    stableBytes.clear();
+
+    // Two-pass classification:
+    // 1. Any byte with large value range (>30) is an AXIS — never a button byte
+    // 2. For remaining bytes, use per-bit flip count to find safe button bits
+    const axisBytes = new Set();
+    byteStability.forEach((s, i) => {
+      const range = s.max - s.min;
+      // Industrial mode: axes rest near 0 and swing large — use lower range threshold
+      // Standard mode: axes either center at 128 (bipolar) or swing from 0 (triggers)
+      const axisRangeThreshold = controllerMode === 'industrial' ? 20 : 30;
+      if (range > axisRangeThreshold) axisBytes.add(i);  // large swing = axis
+      else if (range === 0) stableBytes.add(i);  // perfectly stable = safe for buttons
+    });
+
+    // Per-bit safety: a bit is safe if it flipped <= 2 times AND its byte isn't an axis
+    stableBits = bitFlipCount.map((byteBits, i) => {
+      if (axisBytes.has(i)) return 0x00;  // axis byte — no bits safe for buttons
+      let mask = 0;
+      for (let bit = 0; bit < 8; bit++) {
+        if (byteBits[bit] <= 2) mask |= (1 << bit);
+      }
+      return mask;
+    });
+
+    console.log('Axis bytes (large range):', [...axisBytes]);
+    console.log('Stable bytes (zero range):', [...stableBytes]);
+    console.log('Stable bits per byte:', stableBits.map((b,i) => `B${i}:${b.toString(2).padStart(8,'0')}`).join(' '));
+    console.log('Value ranges:', byteStability.map((s,i) => `B${i}:${s.min}-${s.max}`).join(' '));
+  }
+
+  // Learn mode processing
+  if (learningSlot) processLearnData(raw);
+
+  // Live readout
+  updateReadout(raw);
+
+  // ── Raw tab ──
+  document.getElementById('packet-count').textContent = `Packets received: ${packetCount}`;
+  document.getElementById('raw-bytes').textContent = raw.map(b => b.toString(16).padStart(2,'0')).join(' ');
+
+  const axesEl = document.getElementById('axes');
+  const count = Math.min(raw.length, 16);
+  if (axesEl.children.length !== count) {
+    axesEl.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      axesEl.innerHTML += `
+        <div class="axis-box" id="axbox${i}">
+          <div class="axis-label" id="axlabel${i}">Byte ${i}</div>
+          <div class="axis-value" id="ax${i}">0</div>
+          <div style="font-size:9px;color:#444;font-family:monospace;margin-top:2px" id="axbin${i}">00000000</div>
+          <div class="axis-bar-bg"><div class="axis-bar" id="bar${i}" style="width:0%"></div></div>
+        </div>`;
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    const v = raw[i];
+    const rest = axisRestValues[i] !== undefined ? axisRestValues[i] : 0;
+    // Any bit change counts — catches button presses that only flip 1 bit
+    const bitChanged = (v ^ Math.round(rest)) !== 0;
+    const bigChanged = Math.abs(v - rest) > 15;
+    const isStable = stableBytes.size === 0 || stableBytes.has(i);
+
+    document.getElementById('ax' + i).textContent = v;
+    document.getElementById('axbin' + i).textContent = v.toString(2).padStart(8, '0');
+    document.getElementById('bar' + i).style.width = ((v / 255) * 100) + '%';
+
+    // Color coding:
+    // green = changed from rest (any amount)
+    // label shows S=stable or N=noisy
+    const box = document.getElementById('axbox' + i);
+    box.classList.toggle('changed', bitChanged);
+
+    const label = document.getElementById('axlabel' + i);
+    if (packetCount >= 60) {
+      label.textContent = `Byte ${i} ${isStable ? '·S' : '·N'}`;
+      label.style.color = isStable ? '#4a8a4a' : '#7a5a2a';
+    } else {
+      label.textContent = `Byte ${i}`;
+      label.style.color = '';
+    }
+  }
+});
+
+window.hid.onError(msg => setStatus('error', 'Error: ' + msg));
+</script>
+</body>
+</html>
